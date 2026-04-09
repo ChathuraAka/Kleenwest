@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kleenwest — Fortnight Generator</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --navy:#1a3f6b; --blue:#2c5f8a; --blue-light:#e6f1fb; --blue-mid:#b5d4f4;
+    --green-light:#eaf3de; --green:#1e7e34; --border:#dce3f0;
+    --bg:#f0f4fa; --surface:#ffffff; --text:#1a1a2e; --muted:#6b7a99;
+    --radius:12px; --radius-sm:8px;
+  }
+  body { font-family:'DM Sans',sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+  .header { background:var(--navy); padding:20px 32px; display:flex; align-items:center; gap:16px; }
+  .header-icon { width:44px;height:44px;background:rgba(255,255,255,0.12);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:22px; }
+  .header h1 { font-size:20px;font-weight:600;color:#fff; }
+  .header p  { font-size:13px;color:#a8c8f0;margin-top:2px;font-family:'DM Mono',monospace; }
+  .container { max-width:860px;margin:0 auto;padding:28px 20px 60px; }
+  .steps { display:flex;margin-bottom:28px; }
+  .step { flex:1;display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--surface);border:1px solid var(--border);cursor:pointer;font-size:13px;font-weight:500;color:var(--muted);transition:background 0.15s; }
+  .step:first-child{border-radius:var(--radius-sm) 0 0 var(--radius-sm);} .step:last-child{border-radius:0 var(--radius-sm) var(--radius-sm) 0;} .step+.step{border-left:none;}
+  .step.active{background:var(--navy);color:#fff;border-color:var(--navy);} .step.done{background:var(--blue-light);color:var(--blue);border-color:var(--blue-mid);}
+  .step-num{width:22px;height:22px;border-radius:50%;background:rgba(255,255,255,0.2);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;flex-shrink:0;}
+  .step.done .step-num{background:var(--blue);color:#fff;} .step:not(.active):not(.done) .step-num{background:var(--border);color:var(--muted);}
+  .panel{display:none;} .panel.active{display:block;}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;margin-bottom:16px;}
+  .card-title{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:18px;}
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px;} .grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;}
+  .field{display:flex;flex-direction:column;gap:6px;} .field label{font-size:12px;font-weight:500;color:var(--muted);}
+  .field input,.field select{padding:10px 12px;border:1.5px solid var(--border);border-radius:var(--radius-sm);font-size:14px;font-family:'DM Sans',sans-serif;color:var(--text);background:#fafbff;width:100%;outline:none;transition:border-color 0.15s;}
+  .field input:focus,.field select:focus{border-color:var(--blue);}
+  .fortnight-picker{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:20px;}
+  .fn-card{border:1.5px solid var(--border);border-radius:var(--radius-sm);padding:12px 16px;cursor:pointer;transition:all 0.15s;background:#fafbff;}
+  .fn-card:hover{border-color:var(--blue);background:var(--blue-light);} .fn-card.selected{border-color:var(--navy);background:var(--navy);color:#fff;}
+  .fn-card .fn-label{font-size:11px;font-weight:500;margin-bottom:4px;opacity:0.7;} .fn-card .fn-dates{font-size:14px;font-weight:600;font-family:'DM Mono',monospace;} .fn-card .fn-days{font-size:11px;margin-top:3px;opacity:0.6;}
+  .fn-card.selected .fn-label,.fn-card.selected .fn-days{color:#a8c8f0;}
+  .or-divider{text-align:center;font-size:12px;color:var(--muted);margin:16px 0;position:relative;}
+  .or-divider::before,.or-divider::after{content:'';position:absolute;top:50%;width:44%;height:1px;background:var(--border);} .or-divider::before{left:0;} .or-divider::after{right:0;}
+  .toggle-wrap{display:inline-flex;cursor:pointer;} .toggle-wrap input{display:none;}
+  .toggle-track{width:44px;height:24px;background:var(--border);border-radius:99px;position:relative;transition:background 0.2s;display:block;}
+  .toggle-wrap input:checked+.toggle-track{background:var(--navy);}
+  .toggle-thumb{position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform 0.2s;box-shadow:0 1px 3px rgba(0,0,0,0.2);}
+  .toggle-wrap input:checked+.toggle-track .toggle-thumb{transform:translateX(20px);}
+  .table-wrap{border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden;}
+  table{width:100%;border-collapse:collapse;font-size:13px;}
+  thead th{background:var(--navy);color:#fff;padding:9px 12px;text-align:left;font-size:11px;font-weight:500;letter-spacing:0.05em;}
+  tbody tr{border-bottom:1px solid var(--border);} tbody tr:last-child{border-bottom:none;} tbody td{padding:8px 12px;color:var(--text);}
+  tbody tr:nth-child(even){background:#fafbff;} tbody tr.steg-row{background:var(--green-light)!important;}
+  .badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:500;}
+  .badge-p{background:var(--blue-light);color:var(--blue);} .badge-s{background:var(--green-light);color:#3b6d11;}
+  .inline-edit{background:transparent;border:none;border-bottom:1.5px solid var(--border);font-size:13px;font-family:'DM Mono',monospace;color:var(--text);width:52px;text-align:center;padding:1px 2px;}
+  .inline-edit:focus{outline:none;border-bottom-color:var(--blue);}
+  .metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px;}
+  .metric{background:var(--bg);border-radius:var(--radius-sm);padding:12px 14px;}
+  .metric-label{font-size:11px;color:var(--muted);margin-bottom:4px;font-weight:500;} .metric-val{font-size:20px;font-weight:600;color:var(--text);} .metric-val.green{color:var(--green);}
+  .btn-primary{display:block;width:100%;padding:14px;background:var(--navy);color:#fff;border:none;border-radius:var(--radius-sm);font-size:15px;font-weight:600;font-family:'DM Sans',sans-serif;cursor:pointer;transition:opacity 0.15s;margin-top:8px;}
+  .btn-primary:hover{opacity:0.88;}
+  .btn-secondary{padding:10px 18px;background:var(--surface);border:1.5px solid var(--border);border-radius:var(--radius-sm);font-size:13px;font-weight:500;font-family:'DM Sans',sans-serif;color:var(--text);cursor:pointer;}
+  .btn-secondary:hover{border-color:var(--blue);color:var(--blue);}
+  .btn-row{display:flex;gap:10px;margin-top:10px;}
+  .dl-btn{display:flex;align-items:center;gap:14px;padding:16px 20px;border-radius:var(--radius-sm);border:none;cursor:pointer;font-family:'DM Sans',sans-serif;font-size:15px;font-weight:600;width:100%;margin-bottom:12px;transition:opacity 0.15s;}
+  .dl-btn:hover{opacity:0.88;} .dl-btn.excel{background:#1e7e34;color:#fff;} .dl-btn.word{background:#185FA5;color:#fff;}
+  .dl-btn .dl-icon{font-size:26px;flex-shrink:0;} .dl-btn .dl-text{text-align:left;} .dl-btn .dl-sub{font-size:12px;font-weight:400;opacity:0.85;margin-top:2px;}
+  .summary-box{background:var(--bg);border-radius:var(--radius-sm);padding:16px 18px;font-size:14px;line-height:2.2;margin-bottom:20px;}
+  @media(max-width:600px){.grid-2,.grid-3{grid-template-columns:1fr;}.metrics{grid-template-columns:repeat(2,1fr);}.fortnight-picker{grid-template-columns:1fr;}.steps .step span:not(.step-num){display:none;}}
+</style>
+</head>
+<body>
+<div class="header">
+  <div class="header-icon">🧹</div>
+  <div><h1>Kleenwest — Fortnight Generator</h1><p>Chathura Akalanka · ABN 62939264780</p></div>
+</div>
+<div class="container">
+  <div class="steps">
+    <div class="step active" id="s1" onclick="goStep(1)"><span class="step-num">1</span><span>Select Fortnight</span></div>
+    <div class="step" id="s2" onclick="goStep(2)"><span class="step-num">2</span><span>Review Schedule</span></div>
+    <div class="step" id="s3" onclick="goStep(3)"><span class="step-num">3</span><span>Download Files</span></div>
+  </div>
+
+  <!-- STEP 1 -->
+  <div class="panel active" id="p1">
+    <div class="card">
+      <div class="card-title">Choose a fortnight</div>
+      <div class="fortnight-picker" id="fnPicker"></div>
+      <div class="or-divider">or pick custom dates</div>
+      <div class="grid-2">
+        <div class="field"><label>Custom start date</label><input type="date" id="customStart" onchange="onCustomDate()"></div>
+        <div class="field"><label>Custom end date</label><input type="date" id="customEnd" onchange="onCustomDate()"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Invoice &amp; schedule settings</div>
+      <div class="grid-3">
+        <div class="field"><label>Invoice number</label><input type="text" id="invoiceNo" value="17"></div>
+        <div class="field"><label>Invoice date</label><input type="date" id="invoiceDate"></div>
+        <div class="field"><label>Parkside hrs/day</label><input type="number" id="parksideHrs" value="2.5" step="0.25"></div>
+      </div>
+      <div style="margin-top:14px"><div class="field" style="max-width:320px"><label>Bills (optional)</label><input type="text" id="bills" placeholder="e.g. supplies"></div></div>
+      <div style="margin-top:20px;border-top:1px solid var(--border);padding-top:18px;">
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
+          <label class="toggle-wrap"><input type="checkbox" id="stegToggle" onchange="onStegToggle()"><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
+          <div><div style="font-size:14px;font-weight:500;">Include Steggles this fortnight?</div><div style="font-size:12px;color:var(--muted);margin-top:2px;">Turn on only when you work at Steggles</div></div>
+        </div>
+        <div id="stegOptions" style="display:none;">
+          <div class="grid-2">
+            <div class="field"><label>Steggles date (pick the Saturday)</label><input type="date" id="stegDate"></div>
+            <div class="field"><label>Steggles hours</label><input type="number" id="stegHrs" value="4.75" step="0.25"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <button class="btn-primary" onclick="goToReview()">Continue to schedule preview →</button>
+  </div>
+
+  <!-- STEP 2 -->
+  <div class="panel" id="p2">
+    <div class="metrics" id="metrics"></div>
+    <div class="card" style="padding:16px 20px 20px">
+      <div class="card-title">Schedule — Mon to Fri only · tap hours to edit</div>
+      <div class="table-wrap"><table><thead><tr><th>Day</th><th>Date</th><th>Parkside (hrs)</th><th id="stegHdrTh" style="display:none">Steggles (hrs)</th><th>Type</th></tr></thead><tbody id="schedBody"></tbody></table></div>
+    </div>
+    <div class="btn-row">
+      <button class="btn-secondary" onclick="goStep(1)">← Back</button>
+      <button class="btn-primary" style="margin-top:0" onclick="goToDownload()">Continue to download →</button>
+    </div>
+  </div>
+
+  <!-- STEP 3 -->
+  <div class="panel" id="p3">
+    <div class="card">
+      <div class="card-title">Earnings summary</div>
+      <div class="summary-box" id="summaryBox"></div>
+      <button class="dl-btn excel" onclick="downloadTimesheet()"><span class="dl-icon">📊</span><div class="dl-text"><div>Download Timesheet</div><div class="dl-sub" id="tsName"></div></div></button>
+      <button class="dl-btn word" onclick="downloadInvoice()"><span class="dl-icon">📄</span><div class="dl-text"><div>Download Invoice</div><div class="dl-sub" id="invName"></div></div></button>
+    </div>
+    <div class="btn-row">
+      <button class="btn-secondary" onclick="goStep(2)">← Back</button>
+      <button class="btn-secondary" onclick="startOver()">Start new fortnight</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const RATE_P=25, RATE_S=30;
+
+function fmt(d){return `${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()}`;}
+function fmtISO(d){return d.toISOString().split('T')[0];}
+function fmtLong(d){return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;}
+function addDays(d,n){const r=new Date(d);r.setDate(r.getDate()+n);return r;}
+function isWeekday(d){const w=d.getDay();return w>=1&&w<=5;}
+function toDate(s){return new Date(s+'T00:00:00');}
+function countWD(s,e){let n=0,c=new Date(s);while(c<=e){if(isWeekday(c))n++;c=addDays(c,1);}return n;}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+let sched=[], selStart=null, selEnd=null;
+
+function buildPicker(){
+  const today=new Date(), picker=document.getElementById('fnPicker');
+  picker.innerHTML='';
+  for(let i=0;i<4;i++){
+    const mon=new Date(today);
+    mon.setDate(today.getDate()-((today.getDay()+6)%7)-i*14);
+    mon.setHours(0,0,0,0);
+    const sun=addDays(mon,13);
+    const div=document.createElement('div');
+    div.className='fn-card';
+    div.innerHTML=`<div class="fn-label">${i===0?'Current fortnight':`${i*2} weeks ago`}</div><div class="fn-dates">${fmt(mon)} – ${fmt(sun)}</div><div class="fn-days">${countWD(mon,sun)} working days</div>`;
+    div.onclick=()=>{document.querySelectorAll('.fn-card').forEach(c=>c.classList.remove('selected'));div.classList.add('selected');selStart=mon;selEnd=sun;document.getElementById('customStart').value=fmtISO(mon);document.getElementById('customEnd').value=fmtISO(sun);autoSetStegDate(mon,sun);};
+    picker.appendChild(div);
+  }
+}
+
+function autoSetStegDate(start,end){
+  // Find first Saturday within the fortnight range
+  let d=new Date(start);
+  while(d<=end){if(d.getDay()===6){document.getElementById('stegDate').value=fmtISO(d);return;}d=addDays(d,1);}
+  // No Saturday found (shouldn't happen), default to day after end
+  document.getElementById('stegDate').value=fmtISO(addDays(end,1));
+}
+
+function onCustomDate(){
+  const s=document.getElementById('customStart').value, e=document.getElementById('customEnd').value;
+  if(s&&!e){const end=addDays(toDate(s),13);document.getElementById('customEnd').value=fmtISO(end);}
+  if(s)selStart=toDate(s);
+  if(document.getElementById('customEnd').value)selEnd=toDate(document.getElementById('customEnd').value);
+  if(selStart&&selEnd)autoSetStegDate(selStart,selEnd);
+  document.querySelectorAll('.fn-card').forEach(c=>c.classList.remove('selected'));
+}
+
+function onStegToggle(){document.getElementById('stegOptions').style.display=document.getElementById('stegToggle').checked?'block':'none';}
+
+function buildSched(){
+  const ph=parseFloat(document.getElementById('parksideHrs').value)||2.5;
+  const useS=document.getElementById('stegToggle').checked;
+  const sh=useS?(parseFloat(document.getElementById('stegHrs').value)||4.75):0;
+  const stegDateVal=useS?document.getElementById('stegDate').value:null;
+  // All Mon-Fri rows are Parkside only
+  const wdays=[];
+  let c=new Date(selStart);
+  while(c<=selEnd){if(isWeekday(c))wdays.push(new Date(c));c=addDays(c,1);}
+  sched=wdays.map(d=>({date:d,p:ph,s:0,isSt:false}));
+  // Steggles is a separate row (Saturday or any chosen date)
+  if(useS&&stegDateVal){
+    const stegDate=toDate(stegDateVal);
+    sched.push({date:stegDate,p:0,s:sh,isSt:true});
+  }
+  // Show/hide Steggles column in table header
+  document.getElementById('stegHdrTh').style.display=useS?'':'none';
+}
+
+function renderSched(){
+  const tb=document.getElementById('schedBody');tb.innerHTML='';
+  const useS=document.getElementById('stegToggle').checked;
+  sched.forEach((r,i)=>{
+    const tr=document.createElement('tr');if(r.isSt)tr.className='steg-row';
+    const stegTd=useS?`<td style="text-align:center">${r.s>0?`<input class="inline-edit" value="${r.s}" onchange="edit(${i},'s',this.value)" onclick="this.select()">`:'-'}</td>`:'';
+    tr.innerHTML=`<td>${DAYS[r.date.getDay()]}</td><td>${fmtLong(r.date)}</td><td>${r.p>0?`<input class="inline-edit" value="${r.p}" onchange="edit(${i},'p',this.value)" onclick="this.select()">`:'-'}</td>${stegTd}<td>${r.isSt?'<span class="badge badge-s">Steggles</span>':'<span class="badge badge-p">Parkside</span>'}</td>`;
+    tb.appendChild(tr);
+  });
+}
+
+function edit(i,f,v){sched[i][f]=parseFloat(v)||0;renderMetrics();}
+
+function totals(){
+  const tP=sched.reduce((a,r)=>a+r.p,0), tS=sched.reduce((a,r)=>a+r.s,0);
+  return{tP,tS,eP:+(tP*RATE_P).toFixed(2),eS:+(tS*RATE_S).toFixed(2),grand:+((tP*RATE_P+tS*RATE_S)).toFixed(2)};
+}
+
+function renderMetrics(){
+  const{tP,tS,grand}=totals();
+  document.getElementById('metrics').innerHTML=`
+    <div class="metric"><div class="metric-label">Parkside hrs</div><div class="metric-val">${tP.toFixed(2)}</div></div>
+    ${tS>0?`<div class="metric"><div class="metric-label">Steggles hrs</div><div class="metric-val">${tS.toFixed(2)}</div></div>`:''}
+    <div class="metric"><div class="metric-label">Working days</div><div class="metric-val">${sched.length}</div></div>
+    <div class="metric"><div class="metric-label">Total earnings</div><div class="metric-val green">$${grand.toFixed(2)}</div></div>`;
+}
+
+function goStep(n){
+  [1,2,3].forEach(i=>{
+    document.getElementById(`p${i}`).classList.toggle('active',i===n);
+    const t=document.getElementById(`s${i}`);t.classList.remove('active','done');
+    if(i===n)t.classList.add('active');else if(i<n)t.classList.add('done');
+  });
+}
+
+function goToReview(){if(!selStart||!selEnd){alert('Please select a fortnight first.');return;}buildSched();renderSched();renderMetrics();goStep(2);}
+
+function goToDownload(){
+  const{tP,tS,eP,eS,grand}=totals();
+  const invNo=document.getElementById('invoiceNo').value;
+  const safe=`${fmt(selStart).replace(/\//g,'-')}_to_${fmt(selEnd).replace(/\//g,'-')}`;
+  document.getElementById('summaryBox').innerHTML=`
+    <b>Period:</b> ${fmt(selStart)} → ${fmt(selEnd)}<br>
+    <b>Invoice no:</b> ${invNo}<br>
+    <b>Parkside:</b> ${tP} hrs × $${RATE_P}/hr = <b>$${eP.toFixed(2)}</b><br>
+    ${tS>0?`<b>Steggles:</b> ${tS} hrs × $${RATE_S}/hr = <b>$${eS.toFixed(2)}</b><br>`:''}
+    <b>Total fortnight earnings:</b> <span style="color:var(--green);font-size:17px;font-weight:700">$${grand.toFixed(2)}</span>`;
+  document.getElementById('tsName').textContent=`Timesheet_${safe}.xlsx`;
+  document.getElementById('invName').textContent=`Invoice_${invNo}.docx`;
+  goStep(3);
+}
+
+// ══════════════════════════════
+// EXCEL — SheetJS
+// ══════════════════════════════
+function downloadTimesheet(){
+  const{tP,tS,eP,eS,grand}=totals();
+  const useS=document.getElementById('stegToggle').checked;
+  const safe=`${fmt(selStart).replace(/\//g,'-')}_to_${fmt(selEnd).replace(/\//g,'-')}`;
+  const wb=XLSX.utils.book_new();
+  const aoa=[];
+  const COLS=useS?5:4; // 4 cols when no Steggles: Label | Date | Parkside | Comment
+  const nullRow=new Array(COLS).fill(null);
+
+  if(useS){
+    // 5-column layout: Label | Date | Parkside | Steggles | Comment
+    aoa.push([`Time Sheet (${fmt(selStart)} to ${fmt(selEnd)})`,null,null,null,null]);
+    aoa.push(nullRow);aoa.push(nullRow);aoa.push(nullRow);
+    aoa.push([null,'Date','77 Parkside Apartments','Steggles','Comments / Description']);
+    sched.forEach(r=>aoa.push([null,fmt(r.date),r.p||null,r.s||null,null]));
+    while(aoa.length<23)aoa.push(nullRow);
+    aoa.push(nullRow);aoa.push(nullRow);
+    aoa.push(['Total Hours - Parkside',null,tP,null,null]);
+    aoa.push(['Total Hours - Steggles',null,tS,null,null]);
+    aoa.push(['Hourly Rate (Parkside)',null,RATE_P,null,null]);
+    aoa.push(['Hourly Rate (Steggles)',null,RATE_S,null,null]);
+    aoa.push(['Total Earnings - Parkside',null,eP,null,null]);
+    aoa.push(['Total Earnings - Steggles',null,eS,null,null]);
+    aoa.push(['Total Fortnight Earnings',null,grand,null,null]);
+  } else {
+    // 4-column layout: Label | Date | Parkside | Comment (no Steggles column)
+    aoa.push([`Time Sheet (${fmt(selStart)} to ${fmt(selEnd)})`,null,null,null]);
+    aoa.push(nullRow);aoa.push(nullRow);aoa.push(nullRow);
+    aoa.push([null,'Date','77 Parkside Apartments','Comments / Description']);
+    sched.forEach(r=>aoa.push([null,fmt(r.date),r.p||null,null]));
+    while(aoa.length<23)aoa.push(nullRow);
+    aoa.push(nullRow);aoa.push(nullRow);
+    aoa.push(['Total Hours - Parkside',null,tP,null]);
+    aoa.push(['Hourly Rate (Parkside)',null,RATE_P,null]);
+    aoa.push(['Total Earnings - Parkside',null,eP,null]);
+    aoa.push(['Total Fortnight Earnings',null,grand,null]);
+  }
+
+  const ws=XLSX.utils.aoa_to_sheet(aoa);
+  const lastCol=COLS-1;
+  ws['!merges']=[
+    {s:{r:0,c:0},e:{r:0,c:lastCol}},
+    {s:{r:4,c:0},e:{r:22,c:0}},
+  ];
+
+  if(useS){
+    [25,26,27,28,29,30,31].forEach(r=>{
+      ws['!merges'].push({s:{r,c:0},e:{r,c:1}});
+      ws['!merges'].push({s:{r,c:2},e:{r,c:4}});
+    });
+    ws['!cols']=[{wch:28},{wch:16},{wch:22},{wch:16},{wch:28}];
+    [29,30,31,32,33].forEach(r=>{const a=XLSX.utils.encode_cell({r,c:2});if(ws[a])ws[a].z='"$"#,##0.00';});
+  } else {
+    [25,26,27,28].forEach(r=>{
+      ws['!merges'].push({s:{r,c:0},e:{r,c:1}});
+      ws['!merges'].push({s:{r,c:2},e:{r,c:3}});
+    });
+    ws['!cols']=[{wch:28},{wch:16},{wch:28},{wch:28}];
+    [26,27,28].forEach(r=>{const a=XLSX.utils.encode_cell({r,c:2});if(ws[a])ws[a].z='"$"#,##0.00';});
+  }
+
+  XLSX.utils.book_append_sheet(wb,ws,'Sheet1');
+  XLSX.writeFile(wb,`Timesheet_${safe}.xlsx`);
+}
+
+// ══════════════════════════════
+// WORD — JSZip + raw XML docx
+// ══════════════════════════════
+async function downloadInvoice(){
+  const invNo=document.getElementById('invoiceNo').value;
+  const billsVal=document.getElementById('bills').value;
+  const invDateVal=document.getElementById('invoiceDate').value;
+  const invDate=invDateVal?fmt(toDate(invDateVal)):fmt(new Date());
+  const{grand}=totals();
+  const grandStr=`$${grand.toFixed(2)}`;
+
+  // colour helpers
+  const navyShd=`<w:shd w:val="clear" w:color="auto" w:fill="1A3F6B"/>`;
+  const blueShd=`<w:shd w:val="clear" w:color="auto" w:fill="2C5F8A"/>`;
+  const blueLightShd=`<w:shd w:val="clear" w:color="auto" w:fill="EBF3FB"/>`;
+
+  const noBorder=`<w:top w:val="none" w:sz="0"/><w:left w:val="none" w:sz="0"/><w:bottom w:val="none" w:sz="0"/><w:right w:val="none" w:sz="0"/>`;
+  const hasBorder=`<w:top w:val="single" w:sz="4" w:color="2C5F8A"/><w:left w:val="single" w:sz="4" w:color="2C5F8A"/><w:bottom w:val="single" w:sz="4" w:color="2C5F8A"/><w:right w:val="single" w:sz="4" w:color="2C5F8A"/>`;
+
+  function run(text,opts={}){
+    const bold=opts.bold?'<w:b/>':'';
+    const sz=opts.sz||22;
+    const color=opts.color||'000000';
+    const font=opts.font||'Calibri';
+    return `<w:r><w:rPr>${bold}<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/><w:color w:val="${color}"/><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/></w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r>`;
+  }
+  function para(runs,align){
+    const jc=align?`<w:jc w:val="${align}"/>`:'';
+    return `<w:p><w:pPr>${jc}<w:spacing w:before="60" w:after="60"/></w:pPr>${runs}</w:p>`;
+  }
+  function cell(content,shading,border,width,valign){
+    const va=valign||'center';
+    return `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${shading}<w:tcBorders>${border}</w:tcBorders><w:vAlign w:val="${va}"/><w:tcMar><w:top w:w="100" w:type="dxa"/><w:bottom w:w="100" w:type="dxa"/><w:left w:w="150" w:type="dxa"/><w:right w:w="150" w:type="dxa"/></w:tcMar></w:tcPr>${content}</w:tc>`;
+  }
+  function row(cells){return `<w:tr>${cells}</w:tr>`;}
+  function table(rows,widths){
+    const total=widths.reduce((a,b)=>a+b,0);
+    const cols=widths.map(w=>`<w:gridCol w:w="${w}"/>`).join('');
+    return `<w:tbl><w:tblPr><w:tblW w:w="${total}" w:type="dxa"/><w:tblLook w:val="0000"/></w:tblPr><w:tblGrid>${cols}</w:tblGrid>${rows}</w:tbl>`;
+  }
+  function emptyPara(){return `<w:p><w:pPr><w:spacing w:before="80" w:after="80"/></w:pPr></w:p>`;}
+
+  // ── Build tables ──
+
+  // 1. Header
+  const headerRow=row(
+    cell(para(run('Chathura Akalanka Yaggaha Runage',{bold:true,sz:28,color:'FFFFFF'}))+
+         para(run('ABN: 62939264780',{sz:20,color:'D0E4F7'}))+
+         para(run('42B Jugan St, Mount Hawthorn',{sz:20,color:'D0E4F7'})),navyShd,noBorder,6000)+
+    cell(para(run('TAX INVOICE',{bold:true,sz:44,color:'FFFFFF'}),'right'),navyShd,noBorder,4080)
+  );
+  const headerTable=table(headerRow,[6000,4080]);
+
+  // 2. Invoice meta
+  const metaRow=row(
+    cell(para(run('INVOICE TO:',{bold:true,sz:22,color:'2C5F8A'}))+
+         para(run('Heaven Property Services PVT LTD',{bold:true,sz:22}))+
+         para(run('10 Reglan Street Beckenham WA 6107',{sz:20}))+
+         para(run('ABN: 28500953026',{sz:20})),'',noBorder,5040)+
+    cell(para(run(`Invoice No: ${invNo}`,{sz:22}))+
+         para(run(`Date: ${invDate}`,{sz:22}))+
+         para(run('ATT: ACCOUNTS PAYABLE',{sz:22}))+
+         para(run('Payment Terms: Net 7 days',{sz:22})),'',noBorder,5040)
+  );
+  const metaTable=table(metaRow,[5040,5040]);
+
+  // 3. Services
+  const svcHeader=row(
+    cell(para(run('Qty',{bold:true,sz:22,color:'FFFFFF'})),blueShd,hasBorder,800)+
+    cell(para(run('Description',{bold:true,sz:22,color:'FFFFFF'})),blueShd,hasBorder,7280)+
+    cell(para(run('Total Inc GST',{bold:true,sz:22,color:'FFFFFF'}),'right'),blueShd,hasBorder,2000)
+  );
+  const billsLine=billsVal?para(run(`Bills: ${billsVal}`,{sz:20})):'';
+  const svcData=row(
+    cell(para(run('')),'',hasBorder,800)+
+    cell(para(run('Cleaning Services Provided',{bold:true,sz:22}))+
+         para(run(`From: ${fmt(selStart)}   To: ${fmt(selEnd)}`,{sz:20}))+
+         billsLine,'',hasBorder,7280)+
+    cell(para(run(grandStr,{sz:22}),'right'),'',hasBorder,2000)
+  );
+  const svcTable=table(svcHeader+svcData,[800,7280,2000]);
+
+  // 4. Bank + total
+  const bankRow=row(
+    cell(para(run('BANK DETAILS',{bold:true,sz:22,color:'2C5F8A'}))+
+         para(run('BSB: 066140',{sz:22}))+
+         para(run('Account No: 10562783',{sz:22})),blueLightShd,hasBorder,6080)+
+    cell(para(run(`TOTAL INC GST: ${grandStr}`,{bold:true,sz:26,color:'FFFFFF'}),'right'),navyShd,hasBorder,4000)
+  );
+  const bankTable=table(bankRow,[6080,4000]);
+
+  const bodyXml=`${headerTable}${emptyPara()}${metaTable}${emptyPara()}${svcTable}${emptyPara()}${bankTable}`;
+
+  const documentXml=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:wpc="http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas"
+  xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex"
+  xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+  xmlns:aink="http://schemas.microsoft.com/office/drawing/2016/ink"
+  xmlns:am3d="http://schemas.microsoft.com/office/drawing/2017/model3d"
+  xmlns:o="urn:schemas-microsoft-com:office:office"
+  xmlns:oel="http://schemas.microsoft.com/office/2019/extlst"
+  xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+  xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"
+  xmlns:v="urn:schemas-microsoft-com:vml"
+  xmlns:wp14="http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing"
+  xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+  xmlns:w10="urn:schemas-microsoft-com:office:word"
+  xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+  xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"
+  xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"
+  xmlns:w16cex="http://schemas.microsoft.com/office/word/2018/wordml/cex"
+  xmlns:w16cid="http://schemas.microsoft.com/office/word/2016/wordml/cid"
+  xmlns:w16="http://schemas.microsoft.com/office/word/2018/wordml"
+  xmlns:w16sdtdh="http://schemas.microsoft.com/office/word/2020/wordml/sdtdatahash"
+  xmlns:w16se="http://schemas.microsoft.com/office/word/2015/wordml/symex"
+  xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"
+  xmlns:wpi="http://schemas.microsoft.com/office/word/2010/wordprocessingInk"
+  xmlns:wne="http://schemas.microsoft.com/office/word/2006/wordml"
+  xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"
+  mc:Ignorable="w14 w15 w16se w16cid w16 w16cex w16sdtdh wp14">
+<w:body>
+${bodyXml}
+<w:sectPr>
+  <w:pgSz w:w="12240" w:h="15840"/>
+  <w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080"/>
+</w:sectPr>
+</w:body>
+</w:document>`;
+
+  const relsXml=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`;
+
+  const stylesXml=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>
+</w:styles>`;
+
+  const contentTypes=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+  <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
+</Types>`;
+
+  const rootRels=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`;
+
+  const zip=new JSZip();
+  zip.file('[Content_Types].xml', contentTypes);
+  zip.file('_rels/.rels', rootRels);
+  zip.file('word/document.xml', documentXml);
+  zip.file('word/_rels/document.xml.rels', relsXml);
+  zip.file('word/styles.xml', stylesXml);
+
+  const blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url; a.download=`Invoice_${invNo}.docx`; a.click();
+  URL.revokeObjectURL(url);
+}
+
+function startOver(){
+  goStep(1);
+  document.querySelectorAll('.fn-card').forEach(c=>c.classList.remove('selected'));
+  document.getElementById('customStart').value=''; document.getElementById('customEnd').value='';
+  selStart=null; selEnd=null;
+  document.getElementById('stegToggle').checked=false;
+  document.getElementById('stegOptions').style.display='none';
+  document.getElementById('stegDate').value='';
+  document.getElementById('stegHdrTh').style.display='none';
+}
+
+document.getElementById('invoiceDate').value=fmtISO(new Date());
+buildPicker();
+document.querySelector('.fn-card').click(); // triggers autoSetStegDate via onclick
+</script>
+</body>
+</html>
